@@ -10,6 +10,49 @@ content.
 **Status:** Planning. The commands and configuration below describe the intended
 interface and are not implemented yet.
 
+## Website context experiment
+
+This branch contains a Go experiment that crawls `https://pixboost.com/` and
+`https://help.pixboost.com/`, extracts readable page text with source URLs,
+and optionally uses Vertex AI's model-specific `countTokens` API. It does not
+generate posts. Go 1.24 or newer is required.
+
+```sh
+# Inspect the corpus without using Google Cloud:
+go run ./cmd/website-context -crawl-only -output pixboost-corpus.txt
+
+# Or count it using Vertex AI and Application Default Credentials:
+gcloud auth application-default login
+go run ./cmd/website-context \
+  -project YOUR_PROJECT_ID -location global -model YOUR_GEMINI_MODEL \
+  -context-window YOUR_MODEL_CONTEXT_TOKENS -reserve YOUR_RESERVED_TOKENS \
+  -output pixboost-counted-corpus.txt
+```
+
+Enable the Vertex AI API and select a model, region, and context limit available
+to your project. The tool sends the entire extracted corpus to Vertex AI for
+token counting; this may have provider-specific limits and costs. The corpus
+file is created with restricted permissions and is never overwritten; choose a
+new output name for each run. It may contain sensitive website content.
+
+The default cap is 500 URLs across both sites; change it with `-max-pages`.
+The crawler follows links only within the two configured origins, respects
+robots.txt, limits request rate, and reports blocked pages, non-HTML files,
+fallback extraction, errors, and unvisited URLs when the cap is reached.
+Failed or capped crawls return a nonzero exit status and the saved corpus is
+partial. Blocked pages and non-HTML files are skipped. The crawler does not
+execute JavaScript, and cannot discover unlinked or login-protected content.
+Readability extraction is heuristic: inspect the corpus for missing content.
+
+The count includes page URLs, titles, and extracted text as written to the
+corpus, **not** a complete future generation prompt. `-reserve` is an explicit
+allowance for instructions and generated output; the tool compares source
+tokens plus that allowance against the user-supplied window, and exits nonzero
+if it exceeds it. This conservative comparison does not verify the model's
+actual input/output limits or prove a 52-post generation will work. Crawl
+completeness, extraction quality, prompt overhead, API request limits, output
+limits, and generation quality still need to be tested.
+
 ## Intended workflow
 
 1. Configure the project, sources, audience, channel, and posting cadence.
