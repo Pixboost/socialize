@@ -7,8 +7,9 @@ configured channels. The first use case is LinkedIn content for Pixboost, with
 YouTube transcripts as a potential source; the tool is not limited to technical
 content.
 
-**Status:** Planning. The commands and configuration below describe the intended
-interface and are not implemented yet.
+**Status:** The first `socialize plan --dry-run` preview flow is implemented.
+Optional Vertex AI-backed generation is implemented; full scheduling and
+publishing are still planned.
 
 ## Intended workflow
 
@@ -30,6 +31,37 @@ review, without scheduling or publishing anything. This is a real generation
 run: it may read sources, make network and AI-provider calls, incur costs, and
 save a local preview. It must not change the production plan.
 
+The current first version reads local files and can crawl configured websites,
+writes the collected text to a separate context file, then creates an isolated
+YAML preview from that context. It uses the first meaningful source paragraph
+for each sample unless Vertex AI generation is configured:
+
+```sh
+go run ./cmd/socialize plan --config config.yaml --dry-run
+```
+
+The default outputs are `dry-run-context.txt` and `dry-run-plan.yaml`. Set
+`dry_run.context_output`, `dry_run.output`, or pass `--output` to choose another
+preview path. Website crawling respects robots.txt, stays within each
+configured origin, and fails the run if the crawl is incomplete. Preview posts
+have `status: draft` and no `publish_date`; the command never writes a
+production plan or calls LinkedIn.
+
+To generate the drafts with Gemini on Vertex AI, add this configuration and
+authenticate with Application Default Credentials:
+
+```yaml
+generation:
+  project: YOUR_GOOGLE_CLOUD_PROJECT
+  location: global
+  model: YOUR_GEMINI_MODEL
+  role: You are a marketing specialist creating accurate, useful LinkedIn content.
+```
+
+The model receives the crawled context and is instructed to produce a connected
+series with source references. Generated references are checked against the
+crawled sources before the preview is saved.
+
 ### Illustrative configuration
 
 The schema and command flags are provisional:
@@ -40,9 +72,10 @@ project: Pixboost
 sources:
   - type: files
     path: ./sources
-  - type: youtube_transcripts
-    path: ./transcripts
-
+  - type: websites
+    urls:
+      - https://pixboost.com/
+      - https://help.pixboost.com/
 channels:
   linkedin:
     audience: People interested in faster, better-performing websites
@@ -56,6 +89,8 @@ channels:
 
 dry_run:
   sample_size: 3
+  max_pages: 500
+  context_output: ./dry-run-context.txt
 ```
 
 ```sh
@@ -95,7 +130,7 @@ blind retries that could create duplicates.
       unsupported claims for review, and enable users to exclude source material.
 - [ ] Generate a coherent series and calendar from the configured cadence,
       keeping drafts editable and preserving source and cross-post references.
-- [ ] Implement dry-run generation of a configurable number of undated sample
+- [x] Implement dry-run generation of a configurable number of undated sample
       drafts, isolated from the production plan and publication workflow.
 - [ ] Implement LinkedIn publishing for due posts using the appropriate API
       permissions. Persist each confirmed result, expose failures, and design
